@@ -1,0 +1,10 @@
+.git
+tmp/
+logs/
+docs/
+__pycache__/
+.vscode/
+.claude/
+db_config.json
+.env
+kaggle.json
