@@ -76,7 +76,8 @@ def start(args: argparse.Namespace) -> None:
 def open_engine(args: argparse.Namespace, offer_save: bool = False) -> Engine:
     """Resolve the settings, then connect with up to three password attempts.
 
-    With offer_save, settings that differ from db_config.json are offered for saving
+    With offer_save, settings that neither db_config.json nor the PG* environment
+    variables supply are offered for saving
     after the connection works (the loader does this).  The caller disposes the engine.
     """
     from .db import connect_engine  # pylint: disable=import-outside-toplevel
