@@ -21,4 +21,4 @@ Run with ``python main.py get --help`` from the project root, or on its own with
 """
 
 PROJECT_NAME = "Steam-games-data-pipeline"
-__version__ = "1.0.0"
+__version__ = "1.1.0"

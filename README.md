@@ -188,12 +188,11 @@ again; to repeat only the later steps, use `docker compose run --rm app model -y
 
 **Without a clone**, the image that CI publishes on every push to `main` runs the same parts
 against any PostgreSQL the container can reach (`host.docker.internal` is the host machine on
-Docker Desktop). While the repository is private, pulling it needs `docker login ghcr.io`
-first.
+Docker Desktop). `-e PGPASSWORD` hands it the password from your shell; without it, it asks.
 
 ```
 docker run --rm -it -e PGHOST=<host> -e PGPORT=<port> -e PGUSER=<user> -e PGDATABASE=<database> \
-    ghcr.io/wladq/steam-games-data-pipeline qa
+    -e PGPASSWORD ghcr.io/wladq/steam-games-data-pipeline qa
 ```
 
 ## Data model

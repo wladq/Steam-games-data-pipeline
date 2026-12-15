@@ -50,10 +50,10 @@ def _make_api():
     try:
         # pylint: disable-next=import-outside-toplevel
         from kaggle.api.kaggle_api_extended import KaggleApi
-    except ImportError:
+    except ImportError as exc:
         raise DownloadError(
-            "The 'kaggle' package is not installed. Run: pip install kaggle"
-        ) from None
+            f"Cannot import the Kaggle client ({exc}). Run: pip install kaggle"
+        ) from exc
 
     api = KaggleApi()
     try:

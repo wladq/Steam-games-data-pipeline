@@ -121,6 +121,9 @@ jobs:
       - name: Unit tests inside the image
         run: docker compose run --rm -T app debug
 
+      - name: The Kaggle client imports inside the image
+        run: docker compose run --rm -T --entrypoint python app -c "import kaggle.api.kaggle_api_extended"
+
       - name: Whole sample pipeline with compose
         run: docker compose up --exit-code-from pipeline
 
