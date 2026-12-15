@@ -132,8 +132,8 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker tag steam-pipeline "$IMAGE:latest"
-          docker tag steam-pipeline "$IMAGE:${{ github.sha }}"
+          docker tag steam-games-data-pipeline "$IMAGE:latest"
+          docker tag steam-games-data-pipeline "$IMAGE:${{ github.sha }}"
           docker push "$IMAGE:latest"
           docker push "$IMAGE:${{ github.sha }}"
 
