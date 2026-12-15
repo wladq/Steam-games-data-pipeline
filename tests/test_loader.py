@@ -128,6 +128,46 @@ class ChooseKaggleFileTest(unittest.TestCase):
             self.choose(BOTH, file="other.csv")
 
 
+class DownloadSizeTest(TempDirTest):
+    """A Kaggle file over 100 MB is announced with its size and downloaded only after a yes."""
+
+    FILES: ClassVar[list[tuple[str, int]]] = [("games.json", 1_008_000_000),
+                                              ("small.csv", 2_000_000)]
+
+    def setUp(self):
+        super().setUp()
+        patches = {
+            "tmp": mock.patch.object(cli, "TMP_DIR", self.tmp / "tmp"),
+            "api": mock.patch.object(cli, "_make_api"),
+            "list": mock.patch.object(cli, "list_dataset_files", return_value=self.FILES),
+            "download": mock.patch.object(cli, "download_dataset_file"),
+        }
+        self.mocks = {name: p.start() for name, p in patches.items()}
+        for p in patches.values():
+            self.addCleanup(p.stop)
+
+    def fetch(self, file_name):
+        """Take file_name from the mocked dataset."""
+        return cli._from_kaggle("owner/name", argparse.Namespace(what=None, file=file_name))
+
+    def test_no_stops_before_anything_is_downloaded(self):
+        with typing("n"), self.assertLogs("get_data", "WARNING") as logs, \
+                self.assertRaisesRegex(RuntimeError, "cancelled"):
+            self.fetch("games.json")
+        self.assertIn("games.json is 1.0 GB", logs.output[0])
+        self.mocks["download"].assert_not_called()
+
+    def test_yes_downloads(self):
+        with typing("y"), self.assertLogs("get_data", "WARNING"):
+            self.fetch("games.json")
+        self.mocks["download"].assert_called_once()
+
+    def test_a_small_file_is_not_asked_about(self):
+        with typing():  # a question would raise StopIteration
+            self.fetch("small.csv")
+        self.mocks["download"].assert_called_once()
+
+
 class StepGetFileTest(TempDirTest):
     """A local file must exist and match the asked format."""
 
@@ -283,7 +323,7 @@ class AskOneAndManyTest(unittest.TestCase):
 
 
 class ResolveSettingsTest(TempDirTest):
-    """Connection settings: flag > environment > saved file > prompt; host and port offer defaults."""
+    """Connection: flag > environment > saved file > prompt; host and port offer defaults."""
 
     def setUp(self):
         super().setUp()

@@ -11,7 +11,10 @@ x-app: &app
     PGUSER: ${POSTGRES_USER:-steam}
     PGDATABASE: ${POSTGRES_DB:-steam}
     PGPASSWORD: ${POSTGRES_PASSWORD:-steam}
+    # Kaggle credentials, taken from the shell when set; only a download (-k) needs them
     KAGGLE_API_TOKEN:
+    KAGGLE_USERNAME:
+    KAGGLE_KEY:
 
 services:
   db:
@@ -38,10 +41,13 @@ services:
         python main.py get json ${SOURCE:--l tests/data/games_sample.json} -y
         && python main.py model -y
         && python main.py qa -y
+        && python main.py analyse -y
         && python main.py dashboard -y
     volumes:
       - downloads:/app/tmp
       - logs:/app/logs
+      # a volume, not ./docs: a sample run must not replace the committed dashboard
+      - dashboard:/app/docs
 
   app:
     <<: *app
@@ -55,3 +61,4 @@ volumes:
   pgdata:
   downloads:
   logs:
+  dashboard:

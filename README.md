@@ -100,9 +100,11 @@ place (`--table`), and behaviour (`-y`, `-v`, `--log-dir`, `--dry-run`):
 python main.py get csv -k fronkongames/steam-games-dataset -U <user> -d <database> --table games_raw -y
 ```
 
-Anything left out comes from the saved `db_config.json` or is asked. `python main.py -h` and
-`python main.py PART -h` list every option. The loader asks before each change to the data,
-`-y` answers yes to every question, and `--dry-run` checks a file without touching the
+Anything left out comes from the `PGUSER`, `PGDATABASE`, `PGHOST` and `PGPORT` environment
+variables, then from the saved `db_config.json`, or is asked. `python main.py -h` and
+`python main.py PART -h` list every option. The loader asks before each change to the data
+and before downloading a file over 100 MB, which it announces with its size and the free
+space. `-y` answers yes to every question, and `--dry-run` checks a file without touching the
 database. Without `--dry-run` the loader connects first, so a wrong password or a stopped
 tunnel shows up before the download, not after it. After `pip install -e .` the per-folder
 scripts work on their own too (`python -m get_data`, `python model_data/build.py`,
@@ -121,6 +123,78 @@ shows rows from one. Run interactively (`python main.py`, then `analyse`), it fi
 the schemas and then the tables with their approximate size, and accepts names or numbers.
 It only reads, computes everything in the database, and writes the same anonymised logs
 as `qa`.
+
+## Run it with Docker
+
+Docker needs no Python, PostgreSQL or SSH tunnel on your machine: `docker-compose.yml` starts
+PostgreSQL 17 in one container and the pipeline in another. It needs Docker with Compose v2
+(Docker Desktop, or Docker Engine with the compose plugin).
+
+```
+git clone https://github.com/wladq/Steam-games-data-pipeline.git
+cd Steam-games-data-pipeline
+docker compose up --build --exit-code-from pipeline
+```
+
+This builds the image, starts PostgreSQL, and runs `get json`, `model`, `qa`, `analyse` and
+`dashboard` on the nine sample games in `tests/data/`, so no Kaggle account is needed.
+`--exit-code-from pipeline` stops both containers when the pipeline ends and returns its exit
+code, as the CI job does.
+
+- **The database** keeps its data in the `pgdata` volume between runs. User, password and
+  database name are all `steam` unless `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB`
+  are set. It answers at `localhost:5434` for psql or a database client, from this machine
+  only.
+- **The dashboard** of a pipeline run goes to the `dashboard` volume, not to `docs/`, so a
+  sample run never replaces the committed snapshot. Copy it out with
+  `docker compose cp pipeline:/app/docs ./docker-dashboard`.
+- **One part at a time:** `docker compose run --rm app PART ...` runs `python main.py PART ...`
+  in the same image, with the same questions and flags, for example
+  `docker compose run --rm app qa` or `docker compose run --rm app debug` for the unit tests.
+  The `app` service mounts `docs/`, so `docker compose run --rm app dashboard` does update the
+  committed snapshot. On Linux the container runs as uid 1000, which needs write access to
+  `docs/`.
+- **Cleaning up:** `docker compose down` removes the containers and keeps the volumes;
+  `docker compose down -v` also deletes the database, the downloads, the logs and the
+  dashboard.
+
+**The full dataset** comes from Kaggle and needs an API token. Create one at
+<https://www.kaggle.com/settings/api> and set `KAGGLE_API_TOKEN` in the shell that runs
+`docker compose` (`KAGGLE_USERNAME` and `KAGGLE_KEY` from an old `kaggle.json` work too).
+Compose passes them to the container; they never go into the image.
+
+```
+export KAGGLE_API_TOKEN=<token>        # PowerShell: $env:KAGGLE_API_TOKEN = "<token>"
+docker compose run --rm app get json -k fronkongames/steam-games-dataset
+docker compose run --rm app model -y
+docker compose run --rm app qa
+```
+
+`games.json` is about 1 GB and `games.csv` about 400 MB. Before downloading, the loader logs
+the size and the free space and asks; no stops the run with nothing downloaded. At the end it
+asks whether to delete the file. Kept, it stays in the `downloads` volume and the next `get`
+offers to reuse it.
+
+To run the whole pipeline on the full dataset unattended, give the source in `SOURCE`
+(PowerShell: `$env:SOURCE = "-k fronkongames/steam-games-dataset"`, then the same command):
+
+```
+SOURCE="-k fronkongames/steam-games-dataset" docker compose up --exit-code-from pipeline
+```
+
+The pipeline runs with `-y`, so the download goes ahead with the size warning only in the
+log, and the downloaded file is deleted after loading. A second unattended run downloads it
+again; to repeat only the later steps, use `docker compose run --rm app model -y` and so on.
+
+**Without a clone**, the image that CI publishes on every push to `main` runs the same parts
+against any PostgreSQL the container can reach (`host.docker.internal` is the host machine on
+Docker Desktop). While the repository is private, pulling it needs `docker login ghcr.io`
+first.
+
+```
+docker run --rm -it -e PGHOST=<host> -e PGPORT=<port> -e PGUSER=<user> -e PGDATABASE=<database> \
+    ghcr.io/wladq/steam-games-data-pipeline qa
+```
 
 ## Data model
 
@@ -318,8 +392,11 @@ dashboard/       queries.sql, export.py and the chart template; output goes to d
 docs/            the generated report.md, index.html and data/dashboard.json
 tests/           unit tests (main.py, loader, SQL files, QA rules), run with python main.py debug;
                  data/games_sample.json: nine made-up games with the known problem cases
-.github/         workflows/ci.yml: unit tests and the sample pipeline on every push
+.github/         workflows/ci.yml: unit tests, the sample pipeline and the Docker image on every push
 main.py          one entry point: get, model, qa, analyse, dashboard, debug
+Dockerfile       the image: Python 3.14 and the project, running main.py as a non-root user
+docker-compose.yml
+                 PostgreSQL 17, the sample pipeline and the app service (see Run it with Docker)
 pyproject.toml   name, version (read from get_data/__init__.py), dependencies, licence
 LICENSE          GNU General Public License v3
 ```

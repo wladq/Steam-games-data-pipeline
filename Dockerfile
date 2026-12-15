@@ -1,6 +1,6 @@
 FROM python:3.14-slim
 
-LABEL org.opencontainers.image.source="https://github.com/wladq/Steam-games-data-pipeline" 
+LABEL org.opencontainers.image.source="https://github.com/wladq/Steam-games-data-pipeline"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

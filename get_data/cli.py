@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import shutil
 from pathlib import Path
 
 from . import __version__, json_load, paths
@@ -237,15 +238,43 @@ def _choose_kaggle_file(files: list[tuple[str, int]], args) -> str:
     )
 
 
+LARGE_DOWNLOAD = 100_000_000  # bytes: a bigger file is announced with its size and confirmed
+
+
+def size_text(size: float) -> str:
+    """A byte count conversion: 1.0 GB, 401 MB."""
+    return f"{size / 1e9:.1f} GB" if size >= 1e9 else f"{size / 1e6:.0f} MB"
+
+
+def confirm_download(file_name: str, size: int) -> None:
+    """Before a large download, warn with its size and the free space, then ask.
+
+    -y answers yes, so an unattended run (docker compose up) still logs the warning.
+    No stops the run before anything is downloaded.
+    """
+    if size < LARGE_DOWNLOAD:
+        return
+    folder = next(p for p in (TMP_DIR, *TMP_DIR.parents) if p.exists())
+    free = shutil.disk_usage(folder).free
+    log.warning("%s is %s: the download can take several minutes. Free space in %s: %s",
+                file_name, size_text(size), TMP_DIR, size_text(free))
+    if free < size:
+        log.warning("That is less than %s needs. Free some space first", file_name)
+    if not ask_yes_no(f"Download {file_name} ({size_text(size)}) from Kaggle?"):
+        raise RuntimeError(f"Download of {file_name} cancelled; nothing was downloaded")
+
+
 def _from_kaggle(dataset: str, args) -> Path:
     api = _make_api()  # one authenticated client for listing and download
-    file_name = plain_file_name(_choose_kaggle_file(list_dataset_files(dataset, api), args))
+    files = list_dataset_files(dataset, api)
+    file_name = plain_file_name(_choose_kaggle_file(files, args))
     target = TMP_DIR / file_name
     if target.is_file() and ask_yes_no(
         f"{target.relative_to(DATA_ROOT)} is left over from an earlier run. "
         "Reuse it instead of downloading?"
     ):
         return target
+    confirm_download(file_name, dict(files).get(file_name, 0))
     return download_dataset_file(dataset, file_name, TMP_DIR, api)
 
 
