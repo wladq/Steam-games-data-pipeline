@@ -132,11 +132,10 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker tag steam-games-data-pipeline "$IMAGE:latest"
-          docker tag steam-games-data-pipeline "$IMAGE:${{ github.sha }}"
-          docker push "$IMAGE:latest"
-          docker push "$IMAGE:${{ github.sha }}"
+          docker buildx build --provenance=false --sbom=false \
+            -t "$IMAGE:latest" -t "$IMAGE:${{ github.sha }}" --push .
 
       - name: Remove containers and volumes
         if: always()
         run: docker compose down -v
+
