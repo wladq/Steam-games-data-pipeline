@@ -1,0 +1,57 @@
+# settings shared by the pipeline and app services
+x-app: &app
+  build: .
+  image: steam-games-data-pipeline
+  depends_on:
+    db:
+      condition: service_healthy
+  environment:
+    PGHOST: db
+    PGPORT: "5432"
+    PGUSER: ${POSTGRES_USER:-steam}
+    PGDATABASE: ${POSTGRES_DB:-steam}
+    PGPASSWORD: ${POSTGRES_PASSWORD:-steam}
+    KAGGLE_API_TOKEN:
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-steam}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-steam}
+      POSTGRES_DB: ${POSTGRES_DB:-steam}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  pipeline:
+    <<: *app
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        python main.py get json ${SOURCE:--l tests/data/games_sample.json} -y
+        && python main.py model -y
+        && python main.py qa -y
+        && python main.py dashboard -y
+    volumes:
+      - downloads:/app/tmp
+      - logs:/app/logs
+
+  app:
+    <<: *app
+    profiles: ["cli"]
+    volumes:
+      - downloads:/app/tmp
+      - logs:/app/logs
+      - ./docs:/app/docs
+
+volumes:
+  pgdata:
+  downloads:
+  logs:

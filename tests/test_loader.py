@@ -27,7 +27,7 @@ from unittest import mock
 from sqlalchemy.exc import OperationalError
 
 from get_data import cli, db, json_load, kaggle_download
-from get_data.config import DbSettings, resolve_settings
+from get_data.config import ENV_VARS, DbSettings, from_environment, resolve_settings
 from get_data.prompts import ask_choice, ask_int, ask_many, ask_one
 from get_data.transform import read_csv
 
@@ -283,7 +283,15 @@ class AskOneAndManyTest(unittest.TestCase):
 
 
 class ResolveSettingsTest(TempDirTest):
-    """Connection settings: flag > saved file > prompt; host and port offer defaults."""
+    """Connection settings: flag > environment > saved file > prompt; host and port offer defaults."""
+
+    def setUp(self):
+        super().setUp()
+        env = mock.patch.dict(os.environ)  # restored after each test
+        env.start()
+        self.addCleanup(env.stop)
+        for name in ENV_VARS.values():
+            os.environ.pop(name, None)
 
     def flags(self, **given):
         """Command-line flags, None unless given."""
@@ -313,6 +321,26 @@ class ResolveSettingsTest(TempDirTest):
     def test_a_port_that_is_not_a_number_is_an_error(self):
         with typing("me", "steam", "", "abc"), self.assertRaises(ValueError):
             resolve_settings(self.flags(), self.tmp / "none.json")
+
+    def test_the_environment_answers_every_question(self):
+        os.environ.update(PGUSER="steam", PGDATABASE="steam", PGHOST="db", PGPORT="5432")
+        with typing():  # any question would raise StopIteration
+            settings, _ = resolve_settings(self.flags(), self.tmp / "none.json")
+        self.assertEqual(settings, DbSettings("steam", "steam", "db", 5432))
+
+    def test_the_environment_beats_the_saved_file_and_flags_beat_both(self):
+        saved = self.tmp / "db_config.json"
+        saved.write_text(json.dumps({"username": "saved", "database": "db",
+                                     "host": "h", "port": 1}), encoding="utf-8")
+        os.environ.update(PGHOST="db", PGPORT="5432")
+        with typing():  # any question would raise StopIteration
+            settings, known = resolve_settings(self.flags(port=6000), saved)
+        self.assertEqual(settings, DbSettings("saved", "db", "db", 6000))
+        self.assertEqual(known["host"], "db")  # so the environment is not offered for saving
+
+    def test_from_environment_skips_empty_values_and_keeps_a_bad_port_as_text(self):
+        self.assertEqual(from_environment({"PGUSER": "me", "PGHOST": "", "PGPORT": "x"}),
+                         {"username": "me", "port": "x"})
 
 
 class StagingSchemaTest(unittest.TestCase):

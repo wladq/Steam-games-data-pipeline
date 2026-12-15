@@ -1,6 +1,7 @@
 """Database connection settings: resolve, and optionally save, everything but the password.
 
-Precedence for each field: command-line flag > db_config.json > keyboard prompt
+Precedence for each field: command-line flag > environment variable (PGUSER, PGDATABASE,
+PGHOST, PGPORT) > db_config.json > keyboard prompt
 (host and port prompts offer localhost and 5433, so Enter keeps the SSH tunnel defaults).
 The password is never written anywhere.  It comes from the PGPASSWORD environment
 variable when set, otherwise from a hidden prompt.
@@ -22,6 +23,18 @@ log = logging.getLogger(__name__)
 
 DEFAULT_HOST = "localhost"
 DEFAULT_PORT = 5433
+
+# DbSettings field -> libpq environment variable
+ENV_VARS = {"username": "PGUSER", "database": "PGDATABASE", "host": "PGHOST", "port": "PGPORT"}
+
+
+def from_environment(env=None) -> dict:
+    """The connection fields set in PGUSER, PGDATABASE, PGHOST and PGPORT (empty ones skipped)."""
+    env = os.environ if env is None else env
+    found = {field: env[name] for field, name in ENV_VARS.items() if env.get(name)}
+    if found.get("port", "").isdigit():
+        found["port"] = int(found["port"])  # as DbSettings and db_config.json keep it
+    return found
 
 
 @dataclass
@@ -55,22 +68,29 @@ def load_saved(path: Path) -> dict:
 
 
 def resolve_settings(args, config_path: Path) -> tuple[DbSettings, dict]:
-    """Build DbSettings from flags, the saved file and prompts.  Returns (settings, saved_dict)."""
+    """Build DbSettings from flags, the environment, the saved file and prompts.
+
+    Returns (settings, known): known is what the saved file and the environment already
+    supply, so offer_to_save only offers values that were typed or given as flags.
+    """
     saved = load_saved(config_path)
     if saved:
         log.info("Loaded saved connection settings from %s", config_path.name)
-
-    username = args.user or saved.get("username") or ask_text("DB username", flag_hint="--user")
-    database = args.database or saved.get("database") or ask_text("DB name", flag_hint="--database")
-    host = args.host or saved.get("host") or ask_text("DB host", default=DEFAULT_HOST)
-    port = args.port or saved.get("port") or ask_text("DB port", default=str(DEFAULT_PORT))
+    env = from_environment()
+    if env:
+        log.info("Using %s from the environment", ", ".join(ENV_VARS[field] for field in env))
+    known = {**saved, **env}  # the environment beats the saved file
+    username = args.user or known.get("username") or ask_text("DB username", flag_hint="--user")
+    database = args.database or known.get("database") or ask_text("DB name", flag_hint="--database")
+    host = args.host or known.get("host") or ask_text("DB host", default=DEFAULT_HOST)
+    port = args.port or known.get("port") or ask_text("DB port", default=str(DEFAULT_PORT))
     try:
         port = int(port)
     except (TypeError, ValueError):
         raise ValueError(f"Invalid port: {port!r}") from None
 
     register_connection(username, host, database)  # keep them out of the log files
-    return DbSettings(username=username, database=database, host=host, port=port), saved
+    return DbSettings(username=username, database=database, host=host, port=port), known
 
 
 def get_password(settings: DbSettings) -> str:
