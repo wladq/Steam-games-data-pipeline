@@ -43,7 +43,7 @@ dependencies = [
     "SQLAlchemy >= 2.0, < 3",
     "psycopg[binary] >= 3.1, < 4",
     "kaggle >= 1.7, < 3",
-    "six >= 1.16, < 2",  # kaggle 2.2 imports six without declaring it
+    "six >= 1.16, < 2",  # kaggle 2.2.5 imports six without declaring it; fixed on kaggle main, drop after the next release
     "ijson >= 3.2, < 4",  # streams games.json one game at a time
 ]
 
